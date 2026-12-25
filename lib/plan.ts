@@ -7,13 +7,21 @@ export type Urgent = { job: JobDetail; plan: PaymentPlan; next: NextInstallment 
 const BKK_MS = 7 * 3_600_000;
 const DAY_MS = 86_400_000;
 
-/** +1 calendar month on the Bangkok date, day clamped, Bangkok time of day kept. */
-function addBkkMonth(iso: string): string {
+const daysIn = (year: number, monthIdx: number) => new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+
+/**
+ * +1 calendar month on the Bangkok date, Bangkok time of day kept. A plan that started on the 31st is
+ * due on the last day of a short month and back on the 31st after it. A due date that was moved to
+ * another day by hand stays on that day.
+ */
+function addBkkMonth(iso: string, startIso: string): string {
   const t = new Date(iso).getTime();
   const p = bkkParts(new Date(t));
   const tod = (((t + BKK_MS) % DAY_MS) + DAY_MS) % DAY_MS;
   const monthIdx = p.month; // 0-based index of next month
-  const day = Math.min(p.day, new Date(Date.UTC(p.year, monthIdx + 1, 0)).getUTCDate());
+  const wasCutShort = p.day === daysIn(p.year, p.month - 1);
+  const wanted = wasCutShort ? Math.max(p.day, bkkParts(new Date(startIso)).day) : p.day;
+  const day = Math.min(wanted, daysIn(p.year, monthIdx));
   return new Date(Date.UTC(p.year, monthIdx, day) - BKK_MS + tod).toISOString();
 }
 
@@ -32,7 +40,7 @@ export function nextInstallment(plan: PaymentPlan): NextInstallment | null {
   const last = recs[recs.length - 1];
   return {
     paymentMonth: last ? last.paymentMonth + 1 : 1,
-    dueDate: last ? addBkkMonth(last.dueDate) : new Date(plan.startDate).toISOString(),
+    dueDate: last ? addBkkMonth(last.dueDate, plan.startDate) : new Date(plan.startDate).toISOString(),
     amount: Number(plan.monthlyAmount),
     existingRecordId: null,
   };

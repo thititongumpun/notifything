@@ -33,6 +33,20 @@ assert.equal(nextInstallment(mkPlan({ start: "2026-01-31T05:00:00Z", paid: 1 }))
 // Bangkok date, not UTC: 2026-01-30 23:00 BKK = 16:00Z, next month day 30 BKK
 assert.equal(nextInstallment(mkPlan({ start: "2026-01-31T18:00:00Z", paid: 1 }))!.dueDate, "2026-02-28T18:00:00.000Z");
 
+// Month ends: a short month does not move the plan to an earlier day for good.
+function dueAfter(start: string, lastDue: string) {
+  const plan = mkPlan({ start, paid: 1 });
+  plan.payments[0].dueDate = lastDue;
+  return nextInstallment(plan)!.dueDate.slice(0, 10);
+}
+assert.equal(dueAfter("2026-01-31T05:00:00Z", "2026-02-28T05:00:00Z"), "2026-03-31");
+assert.equal(dueAfter("2026-01-31T05:00:00Z", "2026-03-31T05:00:00Z"), "2026-04-30");
+assert.equal(dueAfter("2026-01-31T05:00:00Z", "2026-04-30T05:00:00Z"), "2026-05-31");
+assert.equal(dueAfter("2026-01-30T05:00:00Z", "2026-02-28T05:00:00Z"), "2026-03-30");
+assert.equal(dueAfter("2026-01-31T05:00:00Z", "2026-12-31T05:00:00Z"), "2027-01-31");
+assert.equal(dueAfter("2026-01-05T05:00:00Z", "2026-02-28T05:00:00Z"), "2026-03-28"); // moved by hand
+assert.equal(dueAfter("2026-01-31T05:00:00Z", "2026-02-10T05:00:00Z"), "2026-03-10"); // moved by hand
+
 const withUnpaid = mkPlan({ paid: 22 });
 withUnpaid.payments.push({ ...withUnpaid.payments[21], id: "u23", paymentMonth: 23, isPaid: false, dueDate: "2026-11-05T05:00:00Z", amount: "15000" });
 assert.deepEqual(nextInstallment(withUnpaid), { paymentMonth: 23, dueDate: "2026-11-05T05:00:00.000Z", amount: 15000, existingRecordId: "u23" });
